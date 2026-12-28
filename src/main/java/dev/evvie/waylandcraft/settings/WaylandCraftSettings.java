@@ -23,6 +23,7 @@ public class WaylandCraftSettings {
 	String terminalChoice = "";
 	boolean detachCursor = false;
 	boolean giveItems = true;
+	boolean separateProfiles = true;
 	
 	/* This is where the field names go to avoid typos */
 	public static final String PIXELS_PER_BLOCK = "pixelsPerBlock";
@@ -30,6 +31,7 @@ public class WaylandCraftSettings {
 	public static final String TERMINAL_CHOICE = "terminalChoice";
 	public static final String DETACH_CURSOR = "detachCursor";
 	public static final String GIVE_ITEMS = "giveItems";
+	public static final String SEPARATE_PROFILES = "separateProfiles";
 	
 	public static final String[] SETTINGS = new String[] {
 			PIXELS_PER_BLOCK,
@@ -37,6 +39,7 @@ public class WaylandCraftSettings {
 			TERMINAL_CHOICE,
 			DETACH_CURSOR,
 			GIVE_ITEMS,
+			SEPARATE_PROFILES,
 	};
 	
 	/* This is where the getters go */
@@ -59,6 +62,10 @@ public class WaylandCraftSettings {
 	
 	public boolean getGiveItems() {
 		return giveItems;
+	}
+	
+	public boolean getSeparateProfiles() {
+		return separateProfiles;
 	}
 	
 	/* Methods to modifiy settings by name */

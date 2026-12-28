@@ -333,6 +333,10 @@ public class WaylandCraftBridge {
 		setPreferredTerminal(instance, cmd);
 	}
 	
+	public void setSeparateProfiles(boolean enabled) {
+		setSeparateProfiles(instance, enabled);
+	}
+	
 	public boolean setKeymapFromStr(String keymap) {
 		return setKeymapFromStr(instance, keymap);
 	}
@@ -449,5 +453,6 @@ public class WaylandCraftBridge {
 	private static native boolean renderSVG(String path, int width, int height, long bufferPtr);
 	private static native boolean execApp(long instance, String appId);
 	private static native void setPreferredTerminal(long instance, String cmd);
+	private static native void setSeparateProfiles(long instance, boolean enabled);
 	
 }

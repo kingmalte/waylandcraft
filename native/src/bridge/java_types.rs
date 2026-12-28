@@ -494,6 +494,10 @@ bind_java_type! {
             sig = (instance: jlong, cmd: JString),
             fn = bridge::desktop::set_preferred_terminal,
         },
+        static extern fn set_separate_profiles {
+            sig = (instance: jlong, enabled: jboolean),
+            fn = bridge::desktop::set_separate_profiles,
+        },
     },
 }
 

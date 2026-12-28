@@ -1,3 +1,4 @@
+use crate::isolation::isolate;
 use crate::process::spawn;
 use cosmic_freedesktop_icons::lookup;
 use freedesktop_desktop_entry::{
@@ -12,6 +13,7 @@ pub struct DesktopHelper {
     locales: Vec<String>,
     entries: Vec<DesktopEntry>,
     preferred_terminal: String,
+    separate_profiles: bool,
 }
 
 pub struct RawDesktopEntry {
@@ -36,11 +38,16 @@ impl DesktopHelper {
             locales,
             entries,
             preferred_terminal: String::new(),
+            separate_profiles: false,
         }
     }
 
     pub fn set_preferred_terminal(&mut self, cmd: String) {
         self.preferred_terminal = cmd;
+    }
+
+    pub fn set_separate_profiles(&mut self, enabled: bool) {
+        self.separate_profiles = enabled;
     }
 
     fn to_raw(&self, entry: &DesktopEntry) -> RawDesktopEntry {
@@ -125,15 +132,20 @@ impl DesktopHelper {
     fn _exec_app(
         &self,
         app_id: String,
-        env: Vec<(OsString, OsString)>,
+        mut env: Vec<(OsString, OsString)>,
     ) -> Option<()> {
         let entry = find_app_by_id(&self.entries, Ascii::new(&app_id))?;
         let exec = entry.exec()?;
-        let mut exec = VecDeque::from(split_exec(exec).ok()?);
+        let mut exec = split_exec(exec).ok()?;
 
         if exec.is_empty() {
             return None;
         }
+
+        if self.separate_profiles && !entry.terminal() {
+            isolate(&app_id, &mut exec, &mut env);
+        }
+        let mut exec = VecDeque::from(exec);
 
         if entry.terminal() {
             if self.preferred_terminal.is_empty() {

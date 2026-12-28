@@ -37,6 +37,16 @@ the windows, `B` opens the window manager screen.
 Instead of using `G` to capture the keyboard, use `ALT+Q` instead. The only way to turn it off is to press `ALT-Q` again,
 so the `ESC` key is forwarded to the application.
 
+### Why am I not logged in to my browser in-game?
+Browsers and Electron apps (Discord, VS Code, ...) only allow one instance per profile. If one was already open on your desktop,
+launching it in-game would just open another window on the desktop. That's why the app launcher starts them with a separate profile,
+where you have to log in once. The profiles are stored in `~/.local/share/waylandcraft/profiles`
+(or in the data directory of the app for Flatpaks and Snaps).
+
+If you want to use your normal profiles, turn off "Separate in-game app profiles" in the settings. You then have to
+close the app on your desktop before launching it in-game. Other apps that only allow a single instance (like Spotify, Steam
+and many GNOME apps) always have to be closed first.
+
 ### How do I run X11 apps?
 Since v2.0.0 waylandcraft has integrated support for [xwayland-satellite](https://github.com/Supreeeme/xwayland-satellite).
 If you have the binary installed on your system, it should automatically be started.

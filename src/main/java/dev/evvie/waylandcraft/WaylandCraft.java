@@ -186,6 +186,9 @@ public class WaylandCraft {
 		settingsManager.registerResponder(WaylandCraftSettings.TERMINAL_CHOICE, (value) -> {
 			bridge.setPreferredTerminal((String) value);
 		});
+		settingsManager.registerResponder(WaylandCraftSettings.SEPARATE_PROFILES, (value) -> {
+			bridge.setSeparateProfiles((Boolean) value);
+		});
 	}
 	
 	private void onRenderLevelStage(RenderLevelStageEvent event) {

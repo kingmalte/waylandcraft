@@ -50,6 +50,7 @@ use std::sync::Arc;
 mod bridge;
 mod ddm;
 mod desktop;
+mod isolation;
 mod output;
 mod process;
 mod satellite;

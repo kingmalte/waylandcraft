@@ -166,3 +166,15 @@ pub fn set_preferred_terminal<'local>(
 
     Ok(())
 }
+
+pub fn set_separate_profiles<'local>(
+    _env: &mut Env<'local>,
+    _class: JClass<'local>,
+    instance: jlong,
+    enabled: jboolean,
+) -> Result<(), BridgeError> {
+    let instance = jptr_to_instance!(instance)?;
+    instance.desktop_helper.set_separate_profiles(enabled);
+
+    Ok(())
+}

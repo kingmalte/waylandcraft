@@ -1,6 +1,18 @@
 name: Build waylandcraft release
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+      - 'claude/**'
+    paths-ignore:
+      - '**.md'
+      - 'assets/**'
+permissions:
+  contents: read
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   compile-native-libs:
     strategy:
@@ -16,7 +28,7 @@ jobs:
     steps:
     - uses: actions/checkout@v6
     - name: Install dependencies
-      run: sudo apt install -y libxkbcommon-dev
+      run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev
     - name: Setup rust toolchain
       uses: dtolnay/rust-toolchain@stable
     - name: Compile native library
@@ -55,5 +67,8 @@ jobs:
     - name: Upload artifact
       uses: actions/upload-artifact@v7
       with:
-        name: waylandcraft-build
-        path: build/libs/
+        # Uploaded as a plain jar that can be put into the mods folder directly
+        path: |
+          build/libs/*.jar
+          !build/libs/*-sources.jar
+        archive: false

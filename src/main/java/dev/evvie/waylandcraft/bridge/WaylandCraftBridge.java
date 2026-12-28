@@ -6,11 +6,7 @@ import java.util.LinkedList;
 import java.util.stream.Stream;
 
 import org.jetbrains.annotations.Nullable;
-import org.jspecify.annotations.NonNull;
-
-import com.mojang.blaze3d.opengl.GlDevice;
-import com.mojang.blaze3d.systems.GpuDeviceBackend;
-import com.mojang.blaze3d.systems.RenderSystem;
+import org.jetbrains.annotations.NotNull;
 
 import dev.evvie.waylandcraft.WaylandCraftCommon;
 import dev.evvie.waylandcraft.bridge.dmabuf.DmabufFeedbackData;
@@ -18,9 +14,8 @@ import dev.evvie.waylandcraft.bridge.dmabuf.DmabufFormat;
 import dev.evvie.waylandcraft.desktop.RawDesktopEntry;
 import dev.evvie.waylandcraft.egl.EGL;
 import dev.evvie.waylandcraft.egl.EGLHelper;
-import dev.evvie.waylandcraft.render.WindowFramebuffer;
 import dev.evvie.waylandcraft.utils.CursorShape;
-import net.minecraft.util.profiling.Profiler;
+import net.minecraft.client.Minecraft;
 import net.minecraft.util.profiling.ProfilerFiller;
 
 public class WaylandCraftBridge {
@@ -48,7 +43,7 @@ public class WaylandCraftBridge {
 	}
 	
 	public static WaylandCraftBridge start() {
-		DmabufFeedbackData dmabufFeedbackData = initBackend();
+		DmabufFeedbackData dmabufFeedbackData = initBackendEGL();
 		WaylandCraftBridge bridge = init(dmabufFeedbackData);
 		
 		// Add shutdown thread to clean up resources on normal exit
@@ -57,20 +52,10 @@ public class WaylandCraftBridge {
 		return bridge;
 	}
 	
-	private static DmabufFeedbackData initBackend() {
-		GpuDeviceBackend deviceBackend = RenderSystem.getDevice().backend;
-		if(deviceBackend instanceof GlDevice) {
-			return initBackendEGL();
-		}
-		
-		WaylandCraftCommon.LOGGER.error("Unsupported graphics backend!");
-		return null;
-	}
-	
 	private static DmabufFeedbackData initBackendEGL() {
 		long eglDisplay = EGL.getEGLDisplay();
 		if(eglDisplay == 0) {
-			throw new RuntimeException("Failed to get EGL display!");
+			throw new RuntimeException("Failed to get EGL display! The game window does not use an EGL context.");
 		}
 		
 		String renderNodePath = EGLHelper.queryRenderNodePath(eglDisplay);
@@ -94,7 +79,7 @@ public class WaylandCraftBridge {
 	}
 	
 	public void update() {
-		ProfilerFiller profiler = Profiler.get();
+		ProfilerFiller profiler = Minecraft.getInstance().getProfiler();
 		profiler.push("wayland");
 		
 		// Dispatch wayland client events
@@ -121,8 +106,6 @@ public class WaylandCraftBridge {
 		
 		// Flush outgoing display buffers
 		flushDisplay(instance);
-		
-		WindowFramebuffer.endFrame();
 		
 		profiler.pop();
 	}
@@ -212,7 +195,7 @@ public class WaylandCraftBridge {
 	}
 	
 	// Check if there is an active pointer lock on the surface and lock the pointer if yes
-	public boolean maybeLockPointer(@NonNull WLCSurface surface) {
+	public boolean maybeLockPointer(@NotNull WLCSurface surface) {
 		return maybePointerLock(instance, surface);
 	}
 	
@@ -429,7 +412,7 @@ public class WaylandCraftBridge {
 	private static native void pointerMotion(long instance, double x, double y);
 	private static native void pointerMotionFocus(long instance, @Nullable WLCSurface surface, double x, double y);
 	private static native void pointerRelMotion(long instance, double dx, double dy);
-	private static native boolean maybePointerLock(long instance, @NonNull WLCSurface surface);
+	private static native boolean maybePointerLock(long instance, @NotNull WLCSurface surface);
 	private static native void pointerUnlock(long instance);
 	private static native void pointerLeave(long instance);
 	private static native int pointerButton(long instance, int button, int state);

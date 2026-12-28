@@ -12,7 +12,7 @@ import dev.evvie.waylandcraft.WaylandCraft;
 import dev.evvie.waylandcraft.item.WindowItem;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.ItemInHandRenderer;
-import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.ItemStack;
@@ -20,7 +20,7 @@ import net.minecraft.world.item.ItemStack;
 @Mixin(ItemInHandRenderer.class)
 public abstract class ItemInHandRendererMixin {
 	
-	@Inject(method = "renderArmWithItem", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;pushPose()V"), cancellable = true)
+	@Inject(method = "renderArmWithItem", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;pushPose()V", ordinal = 0), cancellable = true)
 	public void renderArmWithItem(
 		AbstractClientPlayer player,
 		float partialTicks,
@@ -30,7 +30,7 @@ public abstract class ItemInHandRendererMixin {
 		ItemStack itemStack,
 		float handHeight,
 		PoseStack poseStack,
-		SubmitNodeCollector collector,
+		MultiBufferSource bufferSource,
 		int light,
 		CallbackInfo info,
 		@Local HumanoidArm arm
@@ -40,7 +40,7 @@ public abstract class ItemInHandRendererMixin {
 		
 		info.cancel();
 		
-		WaylandCraft.instance.windowInHandRenderer.render(poseStack, collector, attack, handHeight, light, arm, itemStack);
+		WaylandCraft.instance.windowInHandRenderer.render(poseStack, bufferSource, attack, handHeight, light, arm, itemStack);
 	}
 	
 }

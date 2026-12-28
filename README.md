@@ -4,12 +4,13 @@ Wayland Compositor in Minecraft
 
 [Demo video](https://youtu.be/cTkEM7b0IQw)
 
-Now available on [Modrinth](https://modrinth.com/mod/waylandcraft)!
+The original Fabric version is available on [Modrinth](https://modrinth.com/mod/waylandcraft)!
+This branch is a port to NeoForge for Minecraft 1.21.1.
 
 ## System dependencies
 - OS: Linux
-- Minecraft 26.1.2
-- Fabric mod loader
+- Minecraft 1.21.1
+- NeoForge 21.1.x
 - xkbcommon library 1.11.0
 - xkbcommon tools (xkbcli)
 - xwayland-satellite (for Xwayland support)
@@ -23,10 +24,12 @@ Additionally recommended:
 2. For nvidia: Set the `__GL_THREADED_OPTIMIZATIONS` environment variable to `0` in your launcher.
 3. The Zink OpenGL driver has been known to cause issues. Use native OpenGL instead.
 4. Tools like mangohud or obs-gamecapture that hook into OpenGL can cause the mod to fail initializing fully.
+5. On X11, the early loading window of NeoForge gets replaced by a new window when the game starts, because it can't be used with EGL.
+   If this causes any problems, set `earlyWindowControl = false` in `config/fml.toml`.
 
 ## Frequently Asked Questions
 ### How do I use this thing?
-Download the mod from the releases section, install Minecraft Fabric for 26.1.2 and drag the jar file in your mods folder.
+Build the mod (see below), install NeoForge for Minecraft 1.21.1 and drag the jar file in your mods folder.
 Look at your keybind settings. By default `V` opens the app launcher, `G` enables keyboard capture allowing you to type in
 the windows, `B` opens the window manager screen.
 
@@ -66,7 +69,7 @@ This is because for the shader support windows are rendered with the same pipeli
 For some shaders you might need to disable features like Temporal Anti Aliasing (TAA).
 
 ## Building and Running
-You need a Rust development environment and a Java 25 SDK.
+You need a Rust development environment and a Java 21 SDK.
 ```sh
 ./build.sh #all arguments are passed to cargo build
 ```

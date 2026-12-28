@@ -4,19 +4,16 @@ import java.util.ArrayList;
 
 import dev.evvie.waylandcraft.WaylandCraft;
 import dev.evvie.waylandcraft.settings.WaylandCraftSettings;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.ScrollableLayout;
 import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.layouts.FrameLayout;
 import net.minecraft.client.gui.layouts.LayoutSettings;
-import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 public class WaylandCraftSettingsScreen extends Screen {
 	
 	private WaylandCraft wlc;
-	private ScrollableLayout layout;
+	private ScrollableSettingsList list;
 	
 	private ArrayList<SettingsWidget> settingsWidgets = new ArrayList<>();
 	
@@ -35,15 +32,8 @@ public class WaylandCraftSettingsScreen extends Screen {
 		header.arrangeElements();
 		header.visitWidgets((w) -> addRenderableWidget(w));
 		
-		LinearLayout content = LinearLayout.vertical().spacing(4);
-		for(SettingsWidget widget : settingsWidgets) {
-			content.addChild(widget);
-		}
-		
-		layout = new ScrollableLayout(minecraft, content, height - 75);
-		layout.setPosition(width / 2 - SettingsWidget.WIDTH / 2 - 25 / 2, 50);
-		layout.arrangeElements();
-		layout.visitWidgets((w) -> addRenderableWidget(w));
+		list = new ScrollableSettingsList(width / 2 - SettingsWidget.WIDTH / 2, 50, height - 75, settingsWidgets);
+		addRenderableWidget(list);
 	}
 	
 	@Override
@@ -51,17 +41,6 @@ public class WaylandCraftSettingsScreen extends Screen {
 		for(SettingsWidget widget : settingsWidgets) {
 			widget.saveValue();
 		}
-	}
-	
-	@Override
-	public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
-		super.extractRenderState(graphics, mouseX, mouseY, a);
-	}
-	
-	@Override
-	protected void repositionElements() {
-		super.repositionElements();
-		layout.arrangeElements();
 	}
 	
 	public void createBooleanSettingsWidget(String settingName, Component message) {

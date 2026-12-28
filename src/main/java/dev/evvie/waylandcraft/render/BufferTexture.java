@@ -1,27 +1,17 @@
 package dev.evvie.waylandcraft.render;
 
 import java.nio.ByteBuffer;
-import java.util.OptionalInt;
 
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 import org.lwjgl.opengl.GL33;
 import org.lwjgl.system.JNI;
 import org.lwjgl.system.MemoryStack;
+import org.lwjgl.system.MemoryUtil;
 
-import com.mojang.blaze3d.opengl.GlDevice;
-import com.mojang.blaze3d.opengl.GlStateManager;
-import com.mojang.blaze3d.opengl.GlTexture;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
-import com.mojang.blaze3d.platform.NativeImage;
-import com.mojang.blaze3d.systems.GpuDeviceBackend;
-import com.mojang.blaze3d.systems.RenderPass;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.textures.FilterMode;
-import com.mojang.blaze3d.textures.GpuTexture;
-import com.mojang.blaze3d.textures.GpuTextureView;
-import com.mojang.blaze3d.textures.TextureFormat;
+import com.mojang.blaze3d.platform.GlStateManager;
 
 import dev.evvie.waylandcraft.WaylandCraft;
 import dev.evvie.waylandcraft.WaylandCraftCommon;
@@ -29,8 +19,6 @@ import dev.evvie.waylandcraft.bridge.WLCSurface;
 import dev.evvie.waylandcraft.bridge.dmabuf.Dmabuf;
 import dev.evvie.waylandcraft.egl.EGL;
 import dev.evvie.waylandcraft.egl.EGLHelper;
-import dev.evvie.waylandcraft.mixin.IGlTextureMixin;
-import net.minecraft.client.renderer.RenderPipelines;
 
 public abstract class BufferTexture {
 	
@@ -47,16 +35,12 @@ public abstract class BufferTexture {
 		this.format = format;
 	}
 	
-	public abstract GpuTextureView getTextureView();
+	// OpenGL texture id
+	public abstract int getTextureId();
 	public abstract void release();
 	
 	public static BufferTexture createShmTexture(long ptr, int width, int height, int format, int stride) {
-		GpuDeviceBackend deviceBackend = RenderSystem.getDevice().backend;
-		if(deviceBackend instanceof GlDevice) {
-			return new GlShmBufferTexture(ptr, width, height, format, stride);
-		}
-		
-		throw new RuntimeException("Unsupported backed");
+		return new ShmBufferTexture(ptr, width, height, format, stride);
 	}
 	
 	public static BufferTexture createSinglePixelTexture(byte r, byte g, byte b, byte a) {
@@ -64,147 +48,135 @@ public abstract class BufferTexture {
 	}
 	
 	public static @Nullable DmabufTexture createDmabufTexture(Dmabuf dmabuf) {
-		GpuDeviceBackend deviceBackend = RenderSystem.getDevice().backend;
 		try {
-			if(deviceBackend instanceof GlDevice) {
-				return new GlDmabufTexture(dmabuf);
-			}
-			
-			throw new RuntimeException("Unsupported backed");
+			return new DmabufTexture(dmabuf);
 		} catch(DmabufImportFailedException e) {
 			return null;
 		}
 	}
 	
-	private static class SinglePixelBufferTexture extends BufferTexture {
+	// Texture that directly owns its texture id and is filled with pixel data once
+	private static abstract class UploadedBufferTexture extends BufferTexture {
 		
-		private GpuTexture texture;
-		private GpuTextureView textureView = null;
+		private int id;
 		
-		private SinglePixelBufferTexture(byte r, byte g, byte b, byte a) {
-			super(1, 1, FORMAT_ARGB8888);
-			
-			texture = RenderSystem.getDevice().createTexture("buffertexture-" + this.hashCode(), GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING, TextureFormat.RGBA8, 1, 1, 1, 1);
-			textureView = RenderSystem.getDevice().createTextureView(texture);
-			
-			try(MemoryStack stack = MemoryStack.stackPush()) {
-				ByteBuffer data = stack.bytes(r, g, b, a);
-				RenderSystem.getDevice().createCommandEncoder().writeToTexture(texture, data, NativeImage.Format.RGBA, 0, 0, 0, 0, 1, 1);
-			}
-		}
-		
-		@Override
-		public GpuTextureView getTextureView() {
-			return textureView;
-		}
-		
-		@Override
-		public void release() {
-			textureView.close();
-			texture.close();
-			textureView = null;
-		}
-		
-	}
-	
-	private static class GlShmBufferTexture extends BufferTexture {
-		
-		public final int id;
-		private GlTexture texture;
-		private GpuTextureView textureView;
-		
-		private final long ptr;
-		private final int stride;
-		
-		private GlShmBufferTexture(long ptr, int width, int height, int format, int stride) {
+		private UploadedBufferTexture(int width, int height, int format) {
 			super(width, height, format);
 			
 			this.id = GlStateManager._genTexture();
-			this.ptr = ptr;
-			this.stride = stride;
-			
-			texture = IGlTextureMixin.createTexture(GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING, "buffertexture-" + this.hashCode(), TextureFormat.RGBA8, width, height, 1, 1, id);
-			textureView = RenderSystem.getDevice().createTextureView(texture);
-			
-			init();
+			CompositeRenderer.setupTexture(id, GL33.GL_NEAREST, GL33.GL_NEAREST);
 		}
 		
-		private void init() {
-			GlStateManager._bindTexture(this.id);
-			GlStateManager._texParameter(GL33.GL_TEXTURE_2D, GL33.GL_TEXTURE_MAX_LEVEL, 0);
-			GlStateManager._texParameter(GL33.GL_TEXTURE_2D, GL33.GL_TEXTURE_MIN_LOD, 0);
-			GlStateManager._texParameter(GL33.GL_TEXTURE_2D, GL33.GL_TEXTURE_MAX_LOD, 0);
+		protected void upload(int glFormat, int glType, int rowLength, long ptr) {
+			GlStateManager._bindTexture(id);
 			
-			GlStateManager._texParameter(GL33.GL_TEXTURE_2D, GL33.GL_TEXTURE_MIN_FILTER, GL33.GL_LINEAR);
-			GlStateManager._texParameter(GL33.GL_TEXTURE_2D, GL33.GL_TEXTURE_MAG_FILTER, GL33.GL_NEAREST);
-			
-			GlStateManager._pixelStore(GL33.GL_UNPACK_ROW_LENGTH, stride / 4);
+			// A bound pixel unpack buffer would turn the data pointer into a buffer offset
+			GL33.glBindBuffer(GL33.GL_PIXEL_UNPACK_BUFFER, 0);
+			GlStateManager._pixelStore(GL33.GL_UNPACK_ROW_LENGTH, rowLength);
 			GlStateManager._pixelStore(GL33.GL_UNPACK_SKIP_PIXELS, 0);
 			GlStateManager._pixelStore(GL33.GL_UNPACK_SKIP_ROWS, 0);
 			GlStateManager._pixelStore(GL33.GL_UNPACK_ALIGNMENT, 4);
 			
-			GL33.nglTexImage2D(GL33.GL_TEXTURE_2D, 0, GL33.GL_RGBA8, width, height, 0, GL33.GL_BGRA, GL33.GL_UNSIGNED_INT_8_8_8_8_REV, this.ptr);
+			GL33.nglTexImage2D(GL33.GL_TEXTURE_2D, 0, GL33.GL_RGBA8, width, height, 0, glFormat, glType, ptr);
+			
+			// Not all of the game's texture uploads set this, so don't leave it modified
+			GlStateManager._pixelStore(GL33.GL_UNPACK_ROW_LENGTH, 0);
 		}
 		
 		@Override
-		public GpuTextureView getTextureView() {
-			return textureView;
+		public int getTextureId() {
+			return id;
 		}
 		
 		@Override
 		public void release() {
-			textureView.close();
-			texture.close();
-			textureView = null;
+			if(id == 0) return;
+			GlStateManager._deleteTexture(id);
+			id = 0;
 		}
 		
 	}
 	
-	public static abstract class DmabufTexture extends BufferTexture {
+	private static class SinglePixelBufferTexture extends UploadedBufferTexture {
 		
-		protected RenderTarget target;
-		protected GpuTextureView internalView = null;
+		private SinglePixelBufferTexture(byte r, byte g, byte b, byte a) {
+			super(1, 1, FORMAT_ARGB8888);
+			
+			try(MemoryStack stack = MemoryStack.stackPush()) {
+				ByteBuffer data = stack.bytes(r, g, b, a);
+				upload(GL33.GL_RGBA, GL33.GL_UNSIGNED_BYTE, 0, MemoryUtil.memAddress(data));
+			}
+		}
 		
-		// Subclass constructor must set internalView!
+	}
+	
+	private static class ShmBufferTexture extends UploadedBufferTexture {
+		
+		private ShmBufferTexture(long ptr, int width, int height, int format, int stride) {
+			super(width, height, format);
+			upload(GL33.GL_BGRA, GL33.GL_UNSIGNED_INT_8_8_8_8_REV, stride / 4, ptr);
+		}
+		
+	}
+	
+	// Contents of the dmabuf are copied to a separate texture, so that it stays readable after the dmabuf is gone.
+	public static class DmabufTexture extends BufferTexture {
+		
+		private final long eglImage;
+		private int eglImageTex = 0;
+		private RenderTarget target;
+		
 		private DmabufTexture(Dmabuf buf) throws DmabufImportFailedException {
 			super(buf.width(), buf.height(), BufferTexture.FORMAT_ARGB8888);
 			
-			target = new TextureTarget("dmabuf-target-" + this.hashCode(), width, height, false);
+			long dpy = EGL.getEGLDisplay();
+			eglImage = EGLHelper.importDmabufToImage(dpy, buf);
+			if(eglImage == EGL.EGL_NO_IMAGE) {
+				WaylandCraftCommon.LOGGER.error("Failed to import dmabuf! EGL error: " + EGL.eglGetErrorString());
+				throw new DmabufImportFailedException();
+			}
+			
+			target = new TextureTarget(width, height, false, false);
+			
+			/* Create texture for EGLImage */
+			eglImageTex = GlStateManager._genTexture();
+			CompositeRenderer.setupTexture(eglImageTex, GL33.GL_NEAREST, GL33.GL_NEAREST);
+			
+			long glEGLImageTargetTexture2DOES = GLFW.glfwGetProcAddress("glEGLImageTargetTexture2DOES");
+			JNI.invokeJV(GL33.GL_TEXTURE_2D, eglImage, glEGLImageTargetTexture2DOES);
+			
+			copyData();
 		}
-		
-		protected abstract void doFree();
 		
 		// Destroys internal data when backing native dmabuf is gone
 		public void freeInternal() {
-			if(internalView == null) throw new IllegalStateException("freeInternal() called on non-backed DmabufTexture");
+			if(isGone()) throw new IllegalStateException("freeInternal() called on non-backed DmabufTexture");
 			
-			doFree();
-			internalView = null;
+			GlStateManager._deleteTexture(eglImageTex);
+			eglImageTex = 0;
+			EGL.eglDestroyImage(EGL.getEGLDisplay(), eglImage);
 			
 			checkTextureDestroy();
 		}
 		
 		@Override
-		public GpuTextureView getTextureView() {
-			if(target == null) return null;
-			return target.getColorTextureView();
+		public int getTextureId() {
+			if(target == null) return 0;
+			return target.getColorTextureId();
 		}
 		
 		public void copyData() {
-			if(internalView == null) throw new IllegalStateException("copyData() called on non-backed DmabufTexture");
+			if(isGone()) throw new IllegalStateException("copyData() called on non-backed DmabufTexture");
 			
-			try (RenderPass renderPass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "Dmabuf blit", target.getColorTextureView(), OptionalInt.of(0x00000000))) {
-				renderPass.setPipeline(RenderPipelines.TRACY_BLIT);
-				RenderSystem.bindDefaultUniforms(renderPass);
-				renderPass.bindTexture("InSampler", internalView, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
-				renderPass.draw(0, 3);
+			try(CompositeRenderer renderer = new CompositeRenderer(target)) {
+				renderer.drawQuad(WaylandCraftShaders.windowBlit, eglImageTex, 0, 0, width, height, 0.0f, 0.0f, 1.0f, 1.0f);
 			}
 		}
 		
 		// Returns true when this object is no longer backed by a dmabuf
 		// The textures are still readable and valid until destroyTexture() is called
 		public boolean isGone() {
-			return internalView == null;
+			return eglImageTex == 0;
 		}
 		
 		@Override
@@ -242,53 +214,7 @@ public abstract class BufferTexture {
 	}
 	
 	public static class DmabufImportFailedException extends Exception {
-	}
-	
-	private static class GlDmabufTexture extends DmabufTexture {
-		
-		private final long eglImage;
-		private int eglImageTex = -1;
-		
-		private GlDmabufTexture(Dmabuf buf) throws DmabufImportFailedException {
-			super(buf);
-			
-			long dpy = EGL.getEGLDisplay();
-			eglImage = EGLHelper.importDmabufToImage(dpy, buf);
-			if(eglImage == EGL.EGL_NO_IMAGE) {
-				WaylandCraftCommon.LOGGER.error("Failed to import dmabuf! EGL error: " + EGL.eglGetErrorString());
-				throw new DmabufImportFailedException();
-			}
-			
-			init();
-			copyData();
-		}
-		
-		private void init() {
-			/* Create texture for EGLImage */
-			eglImageTex = GlStateManager._genTexture();
-			GlStateManager._bindTexture(eglImageTex);
-			GlStateManager._texParameter(GL33.GL_TEXTURE_2D, GL33.GL_TEXTURE_MAX_LEVEL, 0);
-			GlStateManager._texParameter(GL33.GL_TEXTURE_2D, GL33.GL_TEXTURE_MIN_LOD, 0);
-			GlStateManager._texParameter(GL33.GL_TEXTURE_2D, GL33.GL_TEXTURE_MAX_LOD, 0);
-			
-			GlStateManager._texParameter(GL33.GL_TEXTURE_2D, GL33.GL_TEXTURE_MIN_FILTER, GL33.GL_LINEAR);
-			GlStateManager._texParameter(GL33.GL_TEXTURE_2D, GL33.GL_TEXTURE_MAG_FILTER, GL33.GL_NEAREST);
-			
-			long glEGLImageTargetTexture2DOES = GLFW.glfwGetProcAddress("glEGLImageTargetTexture2DOES");
-			JNI.invokeJV(GL33.GL_TEXTURE_2D, eglImage, glEGLImageTargetTexture2DOES);
-			
-			GlTexture glTexture = IGlTextureMixin.createTexture(GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING, "eglimage-" + this.hashCode(), TextureFormat.RGBA8, width, height, 1, 1, eglImageTex);
-			internalView = RenderSystem.getDevice().createTextureView(glTexture);
-		}
-		
-		@Override
-		public void doFree() {
-			long dpy = EGL.getEGLDisplay();
-			EGL.eglDestroyImage(dpy, eglImage);
-			
-			GlStateManager._deleteTexture(eglImageTex);
-		}
-		
+		private static final long serialVersionUID = 1L;
 	}
 	
 }

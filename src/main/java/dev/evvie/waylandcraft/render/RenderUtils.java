@@ -4,246 +4,147 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 import org.joml.Vector3f;
-import org.joml.Vector4f;
 
-import com.mojang.blaze3d.pipeline.BlendFunction;
-import com.mojang.blaze3d.pipeline.ColorTargetState;
-import com.mojang.blaze3d.pipeline.DepthStencilState;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.textures.AddressMode;
-import com.mojang.blaze3d.textures.FilterMode;
-import com.mojang.blaze3d.textures.GpuSampler;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.PoseStack.Pose;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 
-import dev.evvie.waylandcraft.WaylandCraftCommon;
 import dev.evvie.waylandcraft.compat.IrisCompat;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.SubmitNodeCollector;
-import net.minecraft.client.renderer.SubmitNodeCollector.CustomGeometryRenderer;
-import net.minecraft.client.renderer.rendertype.RenderSetup;
-import net.minecraft.client.renderer.rendertype.RenderType;
-import net.minecraft.client.renderer.rendertype.RenderTypes;
+import dev.evvie.waylandcraft.utils.ARGB;
+import net.minecraft.Util;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderStateShard;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.resources.Identifier;
-import net.minecraft.util.ARGB;
-import net.minecraft.util.LightCoordsUtil;
-import net.minecraft.util.Util;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 
 public class RenderUtils {
 	
-	private static final RenderPipeline.Snippet WINDOW_PIPELINE_SNIPPET = RenderPipeline.builder(RenderPipelines.MATRICES_PROJECTION_SNIPPET)
-			.withVertexShader(Identifier.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "core/rendertype_window"))
-			.withFragmentShader(Identifier.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "core/rendertype_window"))
-			.withSampler("Sampler0")
-			.withDepthStencilState(DepthStencilState.DEFAULT)
-			.withVertexFormat(DefaultVertexFormat.POSITION_TEX, VertexFormat.Mode.QUADS)
-			.buildSnippet();
+	private static Function<ResourceLocation, RenderType> windowRenderType(String name, Supplier<ShaderInstance> shader, boolean translucent) {
+		return Util.memoize((location) -> RenderType.create(
+			name,
+			DefaultVertexFormat.POSITION_TEX,
+			VertexFormat.Mode.QUADS,
+			RenderType.TRANSIENT_BUFFER_SIZE,
+			false,
+			translucent,
+			RenderType.CompositeState.builder()
+				.setShaderState(new RenderStateShard.ShaderStateShard(shader))
+				.setTextureState(new RenderStateShard.TextureStateShard(location, false, false))
+				.setTransparencyState(translucent ? RenderStateShard.TRANSLUCENT_TRANSPARENCY : RenderStateShard.NO_TRANSPARENCY)
+				.createCompositeState(false)
+		));
+	}
 	
-	private static final RenderPipeline WINDOW_CUTOUT_PIPELINE = RenderPipeline.builder(WINDOW_PIPELINE_SNIPPET)
-			.withLocation(Identifier.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "pipeline/window_cutout"))
-			.withShaderDefine("ALPHA_CUTOUT")
-			.build();
+	public static final Function<ResourceLocation, RenderType> WINDOW_CUTOUT = windowRenderType("window_cutout", () -> WaylandCraftShaders.windowCutout, false);
+	public static final Function<ResourceLocation, RenderType> WINDOW_TRANSLUCENT = windowRenderType("window_translucent", () -> WaylandCraftShaders.windowTranslucent, true);
+	public static final Function<ResourceLocation, RenderType> WINDOW_CUTOUT_BACKGROUND = windowRenderType("window_cutout_background", () -> WaylandCraftShaders.windowCutoutBackground, false);
+	public static final Function<ResourceLocation, RenderType> WINDOW_TRANSLUCENT_BACKGROUND = windowRenderType("window_translucent_background", () -> WaylandCraftShaders.windowTranslucentBackground, true);
 	
-	private static final RenderPipeline WINDOW_TRANSLUCENT_PIPELINE = RenderPipeline.builder(WINDOW_PIPELINE_SNIPPET)
-			.withLocation(Identifier.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "pipeline/window_translucent"))
-			.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
-			.build();
-	
-	private static final RenderPipeline WINDOW_CUTOUT_ANTIALIASING_PIPELINE = RenderPipeline.builder(WINDOW_PIPELINE_SNIPPET)
-			.withLocation(Identifier.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "pipeline/window_cutout"))
-			.withShaderDefine("ALPHA_CUTOUT")
-			.withShaderDefine("RGSS")
-			.build();
-	
-	private static final RenderPipeline WINDOW_TRANSLUCENT_ANTIALIASING_PIPELINE = RenderPipeline.builder(WINDOW_PIPELINE_SNIPPET)
-			.withLocation(Identifier.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "pipeline/window_translucent"))
-			.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
-			.withShaderDefine("RGSS")
-			.build();
-	
-	private static final RenderPipeline WINDOW_CUTOUT_BACKGROUND_PIPELINE = RenderPipeline.builder(WINDOW_PIPELINE_SNIPPET)
-			.withLocation(Identifier.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "pipeline/window_cutout_background"))
-			.withShaderDefine("ALPHA_CUTOUT")
-			.withShaderDefine("NO_COLOR")
-			.build();
-	
-	private static final RenderPipeline WINDOW_TRANSLUCENT_BACKGROUND_PIPELINE = RenderPipeline.builder(WINDOW_PIPELINE_SNIPPET)
-			.withLocation(Identifier.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "pipeline/window_translucent_background"))
-			.withShaderDefine("NO_COLOR")
-			.withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
-			.build();
-	
-	public static final Supplier<GpuSampler> WINDOW_SAMPLER = () -> RenderSystem.getSamplerCache().getSampler(AddressMode.CLAMP_TO_EDGE, AddressMode.CLAMP_TO_EDGE, FilterMode.LINEAR, FilterMode.NEAREST, false);
-	
-	public static final Function<Identifier, RenderType> WINDOW_CUTOUT = Util.memoize(
-		(identifier) -> {
-			RenderSetup setup = RenderSetup.builder(WINDOW_CUTOUT_PIPELINE)
-					.withTexture("Sampler0", identifier, WINDOW_SAMPLER)
-					.createRenderSetup();
-			return RenderType.create("window_cutout", setup);
-		}
-	);
-	
-	public static final Function<Identifier, RenderType> WINDOW_TRANSLUCENT = Util.memoize(
-		(identifier) -> {
-			RenderSetup setup = RenderSetup.builder(WINDOW_TRANSLUCENT_PIPELINE)
-					.withTexture("Sampler0", identifier, WINDOW_SAMPLER)
-					.createRenderSetup();
-			return RenderType.create("window_translucent", setup);
-		}
-	);
-	
-	public static final Function<Identifier, RenderType> WINDOW_CUTOUT_ANTIALIAS = Util.memoize(
-		(identifier) -> {
-			RenderSetup setup = RenderSetup.builder(WINDOW_CUTOUT_ANTIALIASING_PIPELINE)
-					.withTexture("Sampler0", identifier, WINDOW_SAMPLER)
-					.createRenderSetup();
-			return RenderType.create("window_cutout_antialias", setup);
-		}
-	);
-	
-	public static final Function<Identifier, RenderType> WINDOW_TRANSLUCENT_ANTIALIAS = Util.memoize(
-		(identifier) -> {
-			RenderSetup setup = RenderSetup.builder(WINDOW_TRANSLUCENT_ANTIALIASING_PIPELINE)
-					.withTexture("Sampler0", identifier, WINDOW_SAMPLER)
-					.createRenderSetup();
-			return RenderType.create("window_translucent_antialias", setup);
-		}
-	);
-	
-	public static final Function<Identifier, RenderType> WINDOW_BACKGROUND_CUTOUT = Util.memoize(
-		(identifier) -> {
-			RenderSetup setup = RenderSetup.builder(WINDOW_CUTOUT_BACKGROUND_PIPELINE)
-					.withTexture("Sampler0", identifier, WINDOW_SAMPLER)
-					.createRenderSetup();
-			return RenderType.create("window_cutout_background", setup);
-		}
-	);
-	
-	public static final Function<Identifier, RenderType> WINDOW_BACKGROUND_TRANSLUCENT = Util.memoize(
-		(identifier) -> {
-			RenderSetup setup = RenderSetup.builder(WINDOW_TRANSLUCENT_BACKGROUND_PIPELINE)
-					.withTexture("Sampler0", identifier, WINDOW_SAMPLER)
-					.createRenderSetup();
-			return RenderType.create("window_translucent_background", setup);
-		}
-	);
-	
-	public static void renderFramebuffer(WindowFramebuffer framebuffer, PoseStack poseStack, SubmitNodeCollector collector, boolean cutout, Vec3 origin, Vec3 spanX, Vec3 spanY) {
+	public static void renderFramebuffer(WindowFramebuffer framebuffer, PoseStack poseStack, MultiBufferSource bufferSource, boolean cutout, Vec3 origin, Vec3 spanX, Vec3 spanY) {
 		if(!framebuffer.isValid()) return;
 		
+		Pose pose = poseStack.last();
+		ResourceLocation texture = framebuffer.getTextureLocation();
+		
 		if(IrisCompat.isShaderActive()) {
-			int light = LightCoordsUtil.FULL_SKY;
-			int colorFront = ARGB.white(1.0f);
-			int colorBack = ARGB.black(1.0f);
-			
-			collector.submitCustomGeometry(poseStack, RenderTypes.entityCutoutCull(framebuffer.getTextureLocation()), new FramebufferRenderInstanceEntity(origin, spanX, spanY, colorFront, OverlayTexture.NO_OVERLAY, light, false));
-			collector.submitCustomGeometry(poseStack, RenderTypes.entityCutoutCull(framebuffer.getTextureLocation()), new FramebufferRenderInstanceEntity(origin, spanX, spanY, colorBack, OverlayTexture.NO_OVERLAY, light, true));
+			VertexConsumer buffer = bufferSource.getBuffer(RenderType.entityCutout(texture));
+			renderQuadEntity(pose, buffer, origin, spanX, spanY, ARGB.white(1.0f), LightTexture.FULL_SKY, false);
+			renderQuadEntity(pose, buffer, origin, spanX, spanY, ARGB.black(1.0f), LightTexture.FULL_SKY, true);
 			return;
 		}
 		
-		Function<Identifier, RenderType> renderType;
-		
-		final boolean antialiasing = true;
-		
 		// Front quad
-		if(antialiasing) renderType = cutout ? WINDOW_CUTOUT_ANTIALIAS : WINDOW_TRANSLUCENT_ANTIALIAS;
-		else renderType = cutout ? WINDOW_CUTOUT : WINDOW_TRANSLUCENT;
-		collector.submitCustomGeometry(poseStack, renderType.apply(framebuffer.getTextureLocation()), new FramebufferRenderInstance(origin, spanX, spanY, false));
+		RenderType front = (cutout ? WINDOW_CUTOUT : WINDOW_TRANSLUCENT).apply(texture);
+		renderQuad(pose, bufferSource.getBuffer(front), origin, spanX, spanY, false);
 		
 		// Back quad
-		renderType = cutout ? WINDOW_BACKGROUND_CUTOUT : WINDOW_BACKGROUND_TRANSLUCENT;
-		collector.submitCustomGeometry(poseStack, renderType.apply(framebuffer.getTextureLocation()), new FramebufferRenderInstance(origin, spanX, spanY, true));
+		RenderType back = (cutout ? WINDOW_CUTOUT_BACKGROUND : WINDOW_TRANSLUCENT_BACKGROUND).apply(texture);
+		renderQuad(pose, bufferSource.getBuffer(back), origin, spanX, spanY, true);
 	}
 	
-	public static final record FramebufferRenderInstance(Vec3 origin, Vec3 spanX, Vec3 spanY, boolean reverse) implements CustomGeometryRenderer {
+	private static void renderQuad(Pose pose, VertexConsumer buffer, Vec3 origin, Vec3 spanX, Vec3 spanY, boolean reverse) {
+		Vec3 tl = origin;
+		Vec3 bl = tl.add(spanY);
+		Vec3 br = bl.add(spanX);
+		Vec3 tr = tl.add(spanX);
 		
-		@Override
-		public void render(Pose pose, VertexConsumer buffer) {
-			Vec3 tl = origin;
-			Vec3 bl = tl.add(spanY);
-			Vec3 br = bl.add(spanX);
-			Vec3 tr = tl.add(spanX);
-			
-			if(!reverse) {
-				buffer.addVertex(pose, tl.toVector3f()).setUv(0.0f, 0.0f);
-				buffer.addVertex(pose, bl.toVector3f()).setUv(0.0f, 1.0f);
-				buffer.addVertex(pose, br.toVector3f()).setUv(1.0f, 1.0f);
-				buffer.addVertex(pose, tr.toVector3f()).setUv(1.0f, 0.0f);
-			}
-			else {
-				buffer.addVertex(pose, tr.toVector3f()).setUv(1.0f, 0.0f);
-				buffer.addVertex(pose, br.toVector3f()).setUv(1.0f, 1.0f);
-				buffer.addVertex(pose, bl.toVector3f()).setUv(0.0f, 1.0f);
-				buffer.addVertex(pose, tl.toVector3f()).setUv(0.0f, 0.0f);
-			}
+		if(!reverse) {
+			buffer.addVertex(pose, tl.toVector3f()).setUv(0.0f, 0.0f);
+			buffer.addVertex(pose, bl.toVector3f()).setUv(0.0f, 1.0f);
+			buffer.addVertex(pose, br.toVector3f()).setUv(1.0f, 1.0f);
+			buffer.addVertex(pose, tr.toVector3f()).setUv(1.0f, 0.0f);
 		}
-		
-	}
-	
-	public static final record FramebufferRenderInstanceEntity(Vec3 origin, Vec3 spanX, Vec3 spanY, int color, int overlayCoords, int light, boolean reverse) implements CustomGeometryRenderer {
-		
-		@Override
-		public void render(Pose pose, VertexConsumer buffer) {
-			Vec3 tl = origin;
-			Vec3 bl = tl.add(spanY);
-			Vec3 br = bl.add(spanX);
-			Vec3 tr = tl.add(spanX);
-			Vec3 normal = spanY.cross(spanX).normalize();
-			
-			Vector4f pos1 = pose.pose().transform(new Vector4f((float) tl.x, (float) tl.y, (float) tl.z, 1.0f));
-			Vector4f pos2 = pose.pose().transform(new Vector4f((float) bl.x, (float) bl.y, (float) bl.z, 1.0f));
-			Vector4f pos3 = pose.pose().transform(new Vector4f((float) br.x, (float) br.y, (float) br.z, 1.0f));
-			Vector4f pos4 = pose.pose().transform(new Vector4f((float) tr.x, (float) tr.y, (float) tr.z, 1.0f));
-			
-			Vector3f norm = pose.transformNormal(normal.toVector3f(), new Vector3f());
-			
-			if(!reverse) {
-				buffer.addVertex(pos1.x, pos1.y, pos1.z, color, 0.0f, 0.0f, overlayCoords, light, norm.x, norm.y, norm.z);
-				buffer.addVertex(pos2.x, pos2.y, pos2.z, color, 0.0f, 1.0f, overlayCoords, light, norm.x, norm.y, norm.z);
-				buffer.addVertex(pos3.x, pos3.y, pos3.z, color, 1.0f, 1.0f, overlayCoords, light, norm.x, norm.y, norm.z);
-				buffer.addVertex(pos4.x, pos4.y, pos4.z, color, 1.0f, 0.0f, overlayCoords, light, norm.x, norm.y, norm.z);
-			}
-			else {
-				buffer.addVertex(pos4.x, pos4.y, pos4.z, color, 1.0f, 0.0f, overlayCoords, light, norm.x, norm.y, norm.z);
-				buffer.addVertex(pos3.x, pos3.y, pos3.z, color, 1.0f, 1.0f, overlayCoords, light, norm.x, norm.y, norm.z);
-				buffer.addVertex(pos2.x, pos2.y, pos2.z, color, 0.0f, 1.0f, overlayCoords, light, norm.x, norm.y, norm.z);
-				buffer.addVertex(pos1.x, pos1.y, pos1.z, color, 0.0f, 0.0f, overlayCoords, light, norm.x, norm.y, norm.z);
-			}
+		else {
+			buffer.addVertex(pose, tr.toVector3f()).setUv(1.0f, 0.0f);
+			buffer.addVertex(pose, br.toVector3f()).setUv(1.0f, 1.0f);
+			buffer.addVertex(pose, bl.toVector3f()).setUv(0.0f, 1.0f);
+			buffer.addVertex(pose, tl.toVector3f()).setUv(0.0f, 0.0f);
 		}
-		
 	}
 	
-	public static void renderFramebuffer2D(GuiGraphicsExtractor context, WindowFramebuffer framebuffer, int x, int y, int w, int h) {
+	private static void renderQuadEntity(Pose pose, VertexConsumer buffer, Vec3 origin, Vec3 spanX, Vec3 spanY, int color, int light, boolean reverse) {
+		Vec3 tl = origin;
+		Vec3 bl = tl.add(spanY);
+		Vec3 br = bl.add(spanX);
+		Vec3 tr = tl.add(spanX);
+		Vector3f normal = spanY.cross(spanX).normalize().toVector3f();
+		
+		if(!reverse) {
+			addEntityVertex(pose, buffer, tl, color, 0.0f, 0.0f, light, normal);
+			addEntityVertex(pose, buffer, bl, color, 0.0f, 1.0f, light, normal);
+			addEntityVertex(pose, buffer, br, color, 1.0f, 1.0f, light, normal);
+			addEntityVertex(pose, buffer, tr, color, 1.0f, 0.0f, light, normal);
+		}
+		else {
+			addEntityVertex(pose, buffer, tr, color, 1.0f, 0.0f, light, normal);
+			addEntityVertex(pose, buffer, br, color, 1.0f, 1.0f, light, normal);
+			addEntityVertex(pose, buffer, bl, color, 0.0f, 1.0f, light, normal);
+			addEntityVertex(pose, buffer, tl, color, 0.0f, 0.0f, light, normal);
+		}
+	}
+	
+	private static void addEntityVertex(Pose pose, VertexConsumer buffer, Vec3 pos, int color, float u, float v, int light, Vector3f normal) {
+		buffer.addVertex(pose, pos.toVector3f())
+			.setColor(color)
+			.setUv(u, v)
+			.setOverlay(OverlayTexture.NO_OVERLAY)
+			.setLight(light)
+			.setNormal(pose, normal.x, normal.y, normal.z);
+	}
+	
+	// Blits an entire texture to the specified gui region with alpha blending
+	public static void blit(GuiGraphics context, ResourceLocation texture, int x1, int y1, int x2, int y2) {
+		RenderSystem.enableBlend();
+		RenderSystem.defaultBlendFunc();
+		context.blit(texture, x1, y1, x2 - x1, y2 - y1, 0.0f, 0.0f, 1, 1, 1, 1);
+		RenderSystem.disableBlend();
+	}
+	
+	public static void renderFramebuffer2D(GuiGraphics context, WindowFramebuffer framebuffer, int x, int y, int w, int h) {
 		if(!framebuffer.isValid()) return;
-		context.blit(framebuffer.getTextureLocation(), x, y, x + w, y + h, 0.0f, 1.0f, 0.0f, 1.0f);
+		blit(context, framebuffer.getTextureLocation(), x, y, x + w, y + h);
 	}
 	
-	public static void renderLineStrip(PoseStack poseStack, SubmitNodeCollector collector, Vec3[] points, int color, float width) {
-		collector.submitCustomGeometry(poseStack, RenderTypes.lines(), new LineStripDraw(points, color, width));
-	}
-	
-	private static final record LineStripDraw(Vec3[] points, int color, float width) implements CustomGeometryRenderer {
+	public static void renderLineStrip(PoseStack poseStack, MultiBufferSource bufferSource, Vec3[] points, int color) {
+		Pose pose = poseStack.last();
+		VertexConsumer buffer = bufferSource.getBuffer(RenderType.lines());
 		
-		@Override
-		public void render(Pose pose, VertexConsumer buffer) {
-			for(int i = 1; i < points.length; i++) {
-				Vec3 start = points[i - 1];
-				Vec3 end = points[i];
-				Vector3f normal = end.subtract(start).toVector3f();
-				
-				buffer.addVertex(pose, start.toVector3f()).setColor(color).setNormal(pose, normal).setLineWidth(width);
-				buffer.addVertex(pose,   end.toVector3f()).setColor(color).setNormal(pose, normal).setLineWidth(width);
-			}
+		for(int i = 1; i < points.length; i++) {
+			Vec3 start = points[i - 1];
+			Vec3 end = points[i];
+			Vector3f normal = end.subtract(start).normalize().toVector3f();
+			
+			buffer.addVertex(pose, start.toVector3f()).setColor(color).setNormal(pose, normal.x, normal.y, normal.z);
+			buffer.addVertex(pose, end.toVector3f()).setColor(color).setNormal(pose, normal.x, normal.y, normal.z);
 		}
-		
 	}
 	
 }

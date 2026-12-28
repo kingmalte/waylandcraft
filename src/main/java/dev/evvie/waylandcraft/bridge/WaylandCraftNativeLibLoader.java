@@ -8,14 +8,12 @@ import java.io.InputStream;
 import org.lwjgl.system.Platform;
 
 import dev.evvie.waylandcraft.WaylandCraftCommon;
-import net.fabricmc.loader.api.entrypoint.PreLaunchEntrypoint;
 
-public class WaylandCraftNativeLibLoader implements PreLaunchEntrypoint {
+public class WaylandCraftNativeLibLoader {
 	
 	public static boolean fallbackMode = false;
 	
-	@Override
-	public void onPreLaunch() {
+	public static void load() {
 		if(Platform.get() != Platform.LINUX) {
 			fallbackMode = true;
 			return;

@@ -11,7 +11,7 @@ import com.google.gson.Gson;
 
 import dev.evvie.waylandcraft.WaylandCraft;
 import dev.evvie.waylandcraft.WaylandCraftCommon;
-import net.minecraft.client.Minecraft;
+import net.neoforged.fml.loading.FMLPaths;
 
 public class WaylandCraftSettingsManager {
 	
@@ -37,7 +37,7 @@ public class WaylandCraftSettingsManager {
 	
 	private void init() throws IOException {
 		/* Ensure settings directory */
-		settingsDir = new File(Minecraft.getInstance().gameDirectory, "waylandcraft");
+		settingsDir = new File(FMLPaths.GAMEDIR.get().toFile(), "waylandcraft");
 		if(!settingsDir.exists()) {
 			settingsDir.mkdir();
 		}

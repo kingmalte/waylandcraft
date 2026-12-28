@@ -8,10 +8,12 @@ import dev.evvie.waylandcraft.item.ServerItemManager;
 import dev.evvie.waylandcraft.item.WindowItem;
 import dev.evvie.waylandcraft.item.WindowItemInteractionProvider;
 import dev.evvie.waylandcraft.network.WaylandCraftNetworking;
-import net.fabricmc.api.ModInitializer;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.common.NeoForge;
 
-public class WaylandCraftCommon implements ModInitializer {
+@Mod(WaylandCraftCommon.MOD_ID)
+public class WaylandCraftCommon {
 	
 	public static final String MOD_ID = "waylandcraft";
 	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
@@ -20,13 +22,12 @@ public class WaylandCraftCommon implements ModInitializer {
 	public @Nullable WindowItemInteractionProvider windowItemInteractionProvider = null;
 	public ServerItemManager serverItemManager = new ServerItemManager();
 	
-	@Override
-	public void onInitialize() {
+	public WaylandCraftCommon(IEventBus modBus) {
 		instance = this;
-		WindowItem.register();
-		WaylandCraftNetworking.register();
+		WindowItem.register(modBus);
+		modBus.addListener(WaylandCraftNetworking::register);
 		
-		ServerTickEvents.START_LEVEL_TICK.register(serverItemManager);
+		NeoForge.EVENT_BUS.addListener(serverItemManager::onLevelTick);
 	}
 	
 }

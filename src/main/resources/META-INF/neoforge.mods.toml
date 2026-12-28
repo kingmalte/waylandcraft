@@ -1,0 +1,29 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "GPL-3.0-or-later"
+
+[[mods]]
+modId = "waylandcraft"
+version = "${version}"
+displayName = "WaylandCraft"
+description = "Wayland Compositor in Minecraft"
+authors = "EVV1E"
+displayURL = "https://github.com/EVV1E/waylandcraft"
+logoFile = "assets/waylandcraft/icon.png"
+
+[[mixins]]
+config = "waylandcraft.mixins.json"
+
+[[dependencies.waylandcraft]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.1,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.waylandcraft]]
+modId = "minecraft"
+type = "required"
+versionRange = "[${minecraft_version}]"
+ordering = "NONE"
+side = "BOTH"

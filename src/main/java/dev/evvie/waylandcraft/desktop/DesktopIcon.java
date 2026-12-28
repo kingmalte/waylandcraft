@@ -9,9 +9,7 @@ import org.apache.commons.codec.digest.DigestUtils;
 import org.lwjgl.system.MemoryUtil;
 
 import com.mojang.blaze3d.platform.NativeImage;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.textures.GpuTexture;
-import com.mojang.blaze3d.textures.TextureFormat;
+import com.mojang.blaze3d.platform.TextureUtil;
 
 import dev.evvie.waylandcraft.WaylandCraft;
 import dev.evvie.waylandcraft.WaylandCraftCommon;
@@ -19,7 +17,8 @@ import dev.evvie.waylandcraft.mixin.INativeImageMixin;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.TextureManager;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.ResourceManager;
 
 public class DesktopIcon {
 	
@@ -29,11 +28,11 @@ public class DesktopIcon {
 	
 	private IconImage image = null;
 	private IconTexture texture = null;
-	private final Identifier identifier;
+	private final ResourceLocation identifier;
 	
 	public DesktopIcon(String appId, String path) {
 		this.path = path;
-		this.identifier = Identifier.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "icon_" + DigestUtils.sha1Hex(appId));
+		this.identifier = ResourceLocation.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "icon_" + DigestUtils.sha1Hex(appId));
 		this.wlc = WaylandCraft.instance;
 	}
 	
@@ -85,7 +84,7 @@ public class DesktopIcon {
 		textureManager.register(identifier, texture);
 	}
 	
-	public Identifier getTextureLocation() {
+	public ResourceLocation getTextureLocation() {
 		this.upload();
 		if(texture == null) return null;
 		return identifier;
@@ -134,12 +133,15 @@ public class DesktopIcon {
 			this.image = image;
 		}
 		
+		@Override
+		public void load(ResourceManager resourceManager) {
+		}
+		
 		public void upload() {
 			NativeImage nativeImage = image.nativeImage;
 			
-			this.texture = RenderSystem.getDevice().createTexture("icon texture", GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_COPY_DST, TextureFormat.RGBA8, nativeImage.getWidth(), nativeImage.getHeight(), 1, 1);
-			RenderSystem.getDevice().createCommandEncoder().writeToTexture(this.texture, nativeImage);
-			this.textureView = RenderSystem.getDevice().createTextureView(this.texture);
+			TextureUtil.prepareImage(getId(), nativeImage.getWidth(), nativeImage.getHeight());
+			nativeImage.upload(0, 0, 0, false);
 			
 			if(image.close) nativeImage.close();
 			

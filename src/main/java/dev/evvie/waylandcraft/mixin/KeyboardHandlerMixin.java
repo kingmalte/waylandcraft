@@ -9,25 +9,24 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import dev.evvie.waylandcraft.WaylandCraft;
 import net.minecraft.client.KeyboardHandler;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.input.KeyEvent;
 
 @Mixin(KeyboardHandler.class)
 public class KeyboardHandlerMixin {
 	
 	@WrapMethod(method = "keyPress")
-	private void handleKeyPress(long windowHandle, int action, KeyEvent event, Operation<Void> original) {
-		if(windowHandle == Minecraft.getInstance().getWindow().handle()) {
-			int scancode = WaylandCraft.correctScancode(event.scancode());
-			updateInternal(scancode, action);
+	private void handleKeyPress(long windowHandle, int key, int scancode, int action, int modifiers, Operation<Void> original) {
+		if(WaylandCraft.instance != null && windowHandle == Minecraft.getInstance().getWindow().getWindow()) {
+			int waylandScancode = WaylandCraft.correctScancode(scancode);
+			updateInternal(waylandScancode, action);
 			
 			boolean canCapture = Minecraft.getInstance().level != null && Minecraft.getInstance().screen == null;
-			if(canCapture && WaylandCraft.instance.onKeyPress(windowHandle, event.key(), scancode, action, event.modifiers())) {
+			if(canCapture && WaylandCraft.instance.onKeyPress(windowHandle, key, waylandScancode, action, modifiers)) {
 				// Key press has been consumed
 				return;
 			}
 		}
 		
-		original.call(windowHandle, action, event);
+		original.call(windowHandle, key, scancode, action, modifiers);
 	}
 	
 	private void updateInternal(int scancode, int action) {

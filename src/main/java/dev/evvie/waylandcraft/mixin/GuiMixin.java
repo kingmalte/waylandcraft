@@ -8,47 +8,46 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
 
 import dev.evvie.waylandcraft.WaylandCraft;
 import dev.evvie.waylandcraft.WaylandCraftCommon;
 import dev.evvie.waylandcraft.utils.CursorShape;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.Gui;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.resources.Identifier;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.resources.ResourceLocation;
 
 @Mixin(Gui.class)
 public class GuiMixin {
 	
-	private static final Identifier TLBR_DIAGONAL_CROSSHAIR = Identifier.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "crosshair/tlbr_diagonal");
-	private static final Identifier TRBL_DIAGONAL_CROSSHAIR = Identifier.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "crosshair/trbl_diagonal");
-	private static final Identifier LEFT_RIGHT_CROSSHAIR = Identifier.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "crosshair/left_right");
-	private static final Identifier TOP_BOTTOM_CROSSHAIR = Identifier.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "crosshair/top_bottom");
+	private static final ResourceLocation TLBR_DIAGONAL_CROSSHAIR = ResourceLocation.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "crosshair/tlbr_diagonal");
+	private static final ResourceLocation TRBL_DIAGONAL_CROSSHAIR = ResourceLocation.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "crosshair/trbl_diagonal");
+	private static final ResourceLocation LEFT_RIGHT_CROSSHAIR = ResourceLocation.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "crosshair/left_right");
+	private static final ResourceLocation TOP_BOTTOM_CROSSHAIR = ResourceLocation.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "crosshair/top_bottom");
 	
-	private static final Identifier HELP_CROSSHAIR = Identifier.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "crosshair/help");
-	private static final Identifier MOVE_CROSSHAIR = Identifier.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "crosshair/move");
-	private static final Identifier POINTER_CROSSHAIR = Identifier.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "crosshair/pointer");
-	private static final Identifier TEXT_CROSSHAIR = Identifier.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "crosshair/text");
-	private static final Identifier VTEXT_CROSSHAIR = Identifier.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "crosshair/vtext");
-	private static final Identifier WAIT_CROSSHAIR = Identifier.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "crosshair/wait");
-	private static final Identifier ZOOM_IN_CROSSHAIR = Identifier.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "crosshair/zoom_in");
-	private static final Identifier ZOOM_OUT_CROSSHAIR = Identifier.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "crosshair/zoom_out");
+	private static final ResourceLocation HELP_CROSSHAIR = ResourceLocation.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "crosshair/help");
+	private static final ResourceLocation MOVE_CROSSHAIR = ResourceLocation.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "crosshair/move");
+	private static final ResourceLocation POINTER_CROSSHAIR = ResourceLocation.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "crosshair/pointer");
+	private static final ResourceLocation TEXT_CROSSHAIR = ResourceLocation.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "crosshair/text");
+	private static final ResourceLocation VTEXT_CROSSHAIR = ResourceLocation.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "crosshair/vtext");
+	private static final ResourceLocation WAIT_CROSSHAIR = ResourceLocation.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "crosshair/wait");
+	private static final ResourceLocation ZOOM_IN_CROSSHAIR = ResourceLocation.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "crosshair/zoom_in");
+	private static final ResourceLocation ZOOM_OUT_CROSSHAIR = ResourceLocation.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "crosshair/zoom_out");
 	
-	@WrapOperation(method = "extractCrosshair", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lcom/mojang/blaze3d/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIII)V", ordinal = 0))
-	private void changeCrosshairSprite(GuiGraphicsExtractor context, RenderPipeline pipeline, Identifier originalSprite, int x, int y, int width, int height, Operation<Void> original) {
-		Identifier sprite = crosshairForCursor(WaylandCraft.instance.cursorShape);
+	@WrapOperation(method = "renderCrosshair", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphics;blitSprite(Lnet/minecraft/resources/ResourceLocation;IIII)V", ordinal = 0))
+	private void changeCrosshairSprite(GuiGraphics context, ResourceLocation originalSprite, int x, int y, int width, int height, Operation<Void> original) {
+		ResourceLocation sprite = crosshairForCursor(WaylandCraft.instance.cursorShape);
 		
-		if(sprite != null) original.call(context, pipeline, sprite, x, y, width, height);
-		else original.call(context, pipeline, originalSprite, x, y, width, height);
+		if(sprite != null) original.call(context, sprite, x, y, width, height);
+		else original.call(context, originalSprite, x, y, width, height);
 	}
 	
-	@Inject(method = "extractCrosshair", at = @At("HEAD"), cancellable = true)
-	public void crosshairExtractCancel(GuiGraphicsExtractor context, DeltaTracker tracker, CallbackInfo info) {
+	@Inject(method = "renderCrosshair", at = @At("HEAD"), cancellable = true)
+	public void crosshairRenderCancel(GuiGraphics context, DeltaTracker tracker, CallbackInfo info) {
 		if(WaylandCraft.instance.cursorShape == CursorShape.HIDE) info.cancel();
 	}
 	
-	private @Nullable Identifier crosshairForCursor(@Nullable CursorShape cursor) {
+	private @Nullable ResourceLocation crosshairForCursor(@Nullable CursorShape cursor) {
 		if(cursor == null) return null;
 		
 		switch(cursor) {

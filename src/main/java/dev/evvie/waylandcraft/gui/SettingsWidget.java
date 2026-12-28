@@ -4,20 +4,18 @@ import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 import dev.evvie.waylandcraft.WaylandCraft;
+import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.navigation.CommonInputs;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
-import net.minecraft.client.input.CharacterEvent;
-import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.util.ARGB;
+import dev.evvie.waylandcraft.utils.ARGB;
 
 public class SettingsWidget extends AbstractWidget {
 	
@@ -27,6 +25,11 @@ public class SettingsWidget extends AbstractWidget {
 	
 	// Width of the interactable element in the widget
 	private static final int ELEMENT_WIDTH = 100;
+	
+	// Maximum time between the clicks of a double click in milliseconds
+	private static final long DOUBLE_CLICK_TIME = 250;
+	
+	private long lastClickTime = 0;
 	
 	public final ControlElement control;
 	protected WaylandCraft wlc;
@@ -53,7 +56,7 @@ public class SettingsWidget extends AbstractWidget {
 	}
 	
 	@Override
-	protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
+	protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float a) {
 		Font font = Minecraft.getInstance().font;
 		
 		int x = getX();
@@ -66,7 +69,7 @@ public class SettingsWidget extends AbstractWidget {
 		graphics.fill(x, y, x + width, y + height, ARGB.black(0.25f));
 		
 		graphics.enableScissor(x, y, x + width - totalElementWidth - textPad, y + height);
-		graphics.text(font, message, x + textPad, y + textPad, ARGB.white(1.0f), active);
+		graphics.drawString(font, getMessage(), x + textPad, y + textPad, ARGB.white(1.0f), active);
 		graphics.disableScissor();
 		
 		int elemPad = 5;
@@ -78,7 +81,7 @@ public class SettingsWidget extends AbstractWidget {
 		
 		control.setPosSize(elemX, elemY, elemWidth, elemHeight);
 		control.setFocused(this.isFocused());
-		control.extractControlElement(graphics, mouseX, mouseY, a);
+		control.renderControlElement(graphics, mouseX, mouseY, a);
 	}
 	
 	public void saveValue() {
@@ -86,31 +89,35 @@ public class SettingsWidget extends AbstractWidget {
 	}
 	
 	@Override
-	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+	public boolean mouseClicked(double mouseX, double mouseY, int button) {
 		if(!this.isActive()) return false;
-		if(!isMouseOver(event.x(), event.y())) return false;
+		if(!isMouseOver(mouseX, mouseY)) return false;
 		
-		if(!doubleClick) control.onClick((int) event.x(), (int) event.y(), event.buttonInfo());
+		long now = Util.getMillis();
+		boolean doubleClick = now - lastClickTime < DOUBLE_CLICK_TIME;
+		lastClickTime = now;
+		
+		if(!doubleClick) control.onClick((int) mouseX, (int) mouseY);
 		else control.onDoubleClick();
 		return true;
 	}
 	
 	@Override
-	public boolean keyPressed(KeyEvent event) {
+	public boolean keyPressed(int key, int scancode, int modifiers) {
 		if(!this.isActive()) return false;
-		return control.onKeyPressed(event);
+		return control.onKeyPressed(key, scancode, modifiers);
 	}
 	
 	@Override
-	public boolean keyReleased(KeyEvent event) {
+	public boolean keyReleased(int key, int scancode, int modifiers) {
 		if(!this.isActive()) return false;
-		return control.onKeyReleased(event);
+		return control.onKeyReleased(key, scancode, modifiers);
 	}
 	
 	@Override
-	public boolean charTyped(CharacterEvent event) {
+	public boolean charTyped(char codePoint, int modifiers) {
 		if(!this.isActive()) return false;
-		return control.onCharTyped(event);
+		return control.onCharTyped(codePoint, modifiers);
 	}
 	
 	@Override
@@ -168,9 +175,9 @@ public class SettingsWidget extends AbstractWidget {
 			return x <= testX && testX <= x + width && y <= testY && testY <= y + height;
 		}
 		
-		public abstract void extractControlElement(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a);
+		public abstract void renderControlElement(GuiGraphics graphics, int mouseX, int mouseY, float a);
 		public abstract void saveValue();
-		public void onClick(int mouseX, int mouseY, MouseButtonInfo buttonInfo) {}
+		public void onClick(int mouseX, int mouseY) {}
 		public void onDoubleClick() {}
 		public void onDrag() {}
 		
@@ -178,15 +185,15 @@ public class SettingsWidget extends AbstractWidget {
 			Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
 		}
 		
-		public boolean onKeyPressed(KeyEvent event) {
+		public boolean onKeyPressed(int key, int scancode, int modifiers) {
 			return false;
 		}
 		
-		public boolean onKeyReleased(KeyEvent event) {
+		public boolean onKeyReleased(int key, int scancode, int modifiers) {
 			return false;
 		}
 		
-		public boolean onCharTyped(CharacterEvent event) {
+		public boolean onCharTyped(char codePoint, int modifiers) {
 			return false;
 		}
 		
@@ -217,7 +224,7 @@ public class SettingsWidget extends AbstractWidget {
 		}
 		
 		@Override
-		public void extractControlElement(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
+		public void renderControlElement(GuiGraphics graphics, int mouseX, int mouseY, float a) {
 			int x = getX();
 			int y = getY();
 			int width = getWidth();
@@ -227,18 +234,18 @@ public class SettingsWidget extends AbstractWidget {
 			Component text = getValue() ? Component.literal("ON") : Component.literal("OFF");
 			
 			graphics.fill(x, y, x + width, y + height, ARGB.black(0.6f));
-			graphics.outline(x, y, width, height, ARGB.gray(isFocused() ? 1.0f : 0.5f));
-			graphics.text(font, text, x + width / 2 - font.width(text) / 2, y + height / 2 - font.lineHeight / 2, ARGB.white(1.0f));
+			graphics.renderOutline(x, y, width, height, ARGB.gray(isFocused() ? 1.0f : 0.5f));
+			graphics.drawString(font, text, x + width / 2 - font.width(text) / 2, y + height / 2 - font.lineHeight / 2, ARGB.white(1.0f));
 		}
 		
 		@Override
-		public void onClick(int mouseX, int mouseY, MouseButtonInfo buttonInfo) {
+		public void onClick(int mouseX, int mouseY) {
 			if(isInside(mouseX, mouseY)) toggle();
 		}
 		
 		@Override
-		public boolean onKeyPressed(KeyEvent event) {
-			if(event.isSelection()) {
+		public boolean onKeyPressed(int key, int scancode, int modifiers) {
+			if(CommonInputs.selected(key)) {
 				toggle();
 				return true;
 			}
@@ -264,7 +271,7 @@ public class SettingsWidget extends AbstractWidget {
 		}
 		
 		@Override
-		public void extractControlElement(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
+		public void renderControlElement(GuiGraphics graphics, int mouseX, int mouseY, float a) {
 			int x = getX();
 			int y = getY();
 			int width = getWidth();
@@ -279,14 +286,20 @@ public class SettingsWidget extends AbstractWidget {
 			Component text = Component.literal(str);
 			
 			graphics.fill(x, y, x + width, y + height, ARGB.black(0.6f));
-			graphics.outline(x, y, width, height, ARGB.gray(isFocused() ? 1.0f : 0.5f));
+			graphics.renderOutline(x, y, width, height, ARGB.gray(isFocused() ? 1.0f : 0.5f));
 			
 			int textWidth = font.width(text);
 			int textHeight = font.lineHeight;
 			int textX = x + width / 2 - textWidth / 2;
 			int textY = y + height / 2 - textHeight / 2;
 			
-			graphics.text(font, text, textX, textY, ARGB.white(1.0f));
+			graphics.drawString(font, text, textX, textY, ARGB.white(1.0f));
+		}
+		
+		private static int getDigit(int key) {
+			if(key >= GLFW.GLFW_KEY_0 && key <= GLFW.GLFW_KEY_9) return key - GLFW.GLFW_KEY_0;
+			if(key >= GLFW.GLFW_KEY_KP_0 && key <= GLFW.GLFW_KEY_KP_9) return key - GLFW.GLFW_KEY_KP_0;
+			return -1;
 		}
 		
 		private void stopEntry() {
@@ -319,9 +332,9 @@ public class SettingsWidget extends AbstractWidget {
 		}
 		
 		@Override
-		public boolean onKeyPressed(KeyEvent event) {
-			boolean isEnter = event.key() == GLFW.GLFW_KEY_ENTER;
-			boolean isBackspace = event.key() == GLFW.GLFW_KEY_BACKSPACE;
+		public boolean onKeyPressed(int key, int scancode, int modifiers) {
+			boolean isEnter = key == GLFW.GLFW_KEY_ENTER;
+			boolean isBackspace = key == GLFW.GLFW_KEY_BACKSPACE;
 			
 			if(isEnter && entry != null) {
 				stopEntry();
@@ -336,7 +349,7 @@ public class SettingsWidget extends AbstractWidget {
 				return true;
 			}
 			
-			int digit = event.getDigit();
+			int digit = getDigit(key);
 			if(digit != -1) {
 				if(entry != null) entry += digit;
 				else entry = "" + digit;
@@ -370,8 +383,8 @@ public class SettingsWidget extends AbstractWidget {
 		}
 		
 		@Override
-		public void extractControlElement(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
-			editBox.extractRenderState(graphics, mouseX, mouseY, a);
+		public void renderControlElement(GuiGraphics graphics, int mouseX, int mouseY, float a) {
+			editBox.render(graphics, mouseX, mouseY, a);
 		}
 		
 		@Override
@@ -380,9 +393,9 @@ public class SettingsWidget extends AbstractWidget {
 		}
 		
 		@Override
-		public void onClick(int mouseX, int mouseY, MouseButtonInfo buttonInfo) {
-			super.onClick(mouseX, mouseY, buttonInfo);
-			editBox.onClick(new MouseButtonEvent(mouseX, mouseY, buttonInfo), false);
+		public void onClick(int mouseX, int mouseY) {
+			super.onClick(mouseX, mouseY);
+			editBox.onClick(mouseX, mouseY, 0);
 		}
 		
 		@Override
@@ -397,23 +410,23 @@ public class SettingsWidget extends AbstractWidget {
 		}
 		
 		@Override
-		public boolean onKeyPressed(KeyEvent event) {
-			if(event.key() == GLFW.GLFW_KEY_ENTER) {
+		public boolean onKeyPressed(int key, int scancode, int modifiers) {
+			if(key == GLFW.GLFW_KEY_ENTER) {
 				saveValue();
 				return true;
 			}
 			
-			return editBox.keyPressed(event);
+			return editBox.keyPressed(key, scancode, modifiers);
 		}
 		
 		@Override
-		public boolean onKeyReleased(KeyEvent event) {
-			return editBox.keyReleased(event);
+		public boolean onKeyReleased(int key, int scancode, int modifiers) {
+			return editBox.keyReleased(key, scancode, modifiers);
 		}
 		
 		@Override
-		public boolean onCharTyped(CharacterEvent event) {
-			return editBox.charTyped(event);
+		public boolean onCharTyped(char codePoint, int modifiers) {
+			return editBox.charTyped(codePoint, modifiers);
 		}
 		
 	}

@@ -2,9 +2,10 @@ package dev.evvie.waylandcraft.gui;
 
 import java.awt.Color;
 import java.util.ArrayList;
+import java.util.Objects;
 import java.util.Optional;
 
-import org.joml.Matrix3x2fStack;
+import com.mojang.blaze3d.vertex.PoseStack;
 
 import dev.evvie.waylandcraft.WaylandCraft;
 import dev.evvie.waylandcraft.WaylandCraft.KeyboardCaptureMode;
@@ -14,48 +15,48 @@ import dev.evvie.waylandcraft.bridge.WLCToplevel;
 import dev.evvie.waylandcraft.desktop.DesktopEntry;
 import dev.evvie.waylandcraft.render.RenderUtils;
 import dev.evvie.waylandcraft.render.WindowFramebuffer;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.resources.Identifier;
-import net.minecraft.util.ARGB;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.resources.ResourceLocation;
+import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
+import dev.evvie.waylandcraft.utils.ARGB;
 
 public class WaylandHudRenderer {
 	
 	private WaylandCraft wlc;
-	private static final Identifier CAPTURE_TEXT = Identifier.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "capture-text");
-	private static final Identifier APP_ICONS = Identifier.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "app-icons");
-	private static final Identifier PINNED_TOPLEVEL = Identifier.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "pinned-toplevel");
-	private static final Identifier DND_ICON = Identifier.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "dnd-icon");
+	private static final ResourceLocation CAPTURE_TEXT = ResourceLocation.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "capture-text");
+	private static final ResourceLocation APP_ICONS = ResourceLocation.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "app-icons");
+	private static final ResourceLocation PINNED_TOPLEVEL = ResourceLocation.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "pinned-toplevel");
+	private static final ResourceLocation DND_ICON = ResourceLocation.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "dnd-icon");
 	
 	public WaylandHudRenderer(WaylandCraft wlc) {
 		this.wlc = wlc;
 	}
 	
-	public void register() {
-		HudElementRegistry.attachElementAfter(VanillaHudElements.BOSS_BAR, APP_ICONS, this::extractAppIconsRenderState);
-		HudElementRegistry.attachElementAfter(VanillaHudElements.BOSS_BAR, CAPTURE_TEXT, this::extractCaptureTextRenderState);
-		HudElementRegistry.attachElementAfter(VanillaHudElements.BOSS_BAR, PINNED_TOPLEVEL, this::extractPinnedToplevelRenderState);
-		HudElementRegistry.attachElementAfter(VanillaHudElements.BOSS_BAR, DND_ICON, this::extractDNDIconRenderState);
+	public void register(RegisterGuiLayersEvent event) {
+		event.registerAbove(VanillaGuiLayers.BOSS_OVERLAY, APP_ICONS, this::renderAppIcons);
+		event.registerAbove(VanillaGuiLayers.BOSS_OVERLAY, CAPTURE_TEXT, this::renderCaptureText);
+		event.registerAbove(VanillaGuiLayers.BOSS_OVERLAY, PINNED_TOPLEVEL, this::renderPinnedToplevel);
+		event.registerAbove(VanillaGuiLayers.BOSS_OVERLAY, DND_ICON, this::renderDNDIcon);
 	}
 	
-	private void extractCaptureTextRenderState(GuiGraphicsExtractor context, DeltaTracker deltaTracker) {
+	private void renderCaptureText(GuiGraphics context, DeltaTracker deltaTracker) {
 		Font font = Minecraft.getInstance().font;
 		
 		if(wlc.keyboardCaptureMode == KeyboardCaptureMode.CAPTURE) {
 			String text = "KEYBOARD CAPTURED [PRESS ESCAPE]";
-			context.text(font, text, context.guiWidth() - font.width(text) - 10, 30, Color.red.getRGB(), true);
+			context.drawString(font, text, context.guiWidth() - font.width(text) - 10, 30, Color.red.getRGB(), true);
 		}
 		else if(wlc.keyboardCaptureMode == KeyboardCaptureMode.HARD_CAPTURE) {
 			String text = "KEYBOARD CAPTURED [PRESS ALT+Q]";
-			context.text(font, text, context.guiWidth() - font.width(text) - 10, 30, Color.red.getRGB(), true);
+			context.drawString(font, text, context.guiWidth() - font.width(text) - 10, 30, Color.red.getRGB(), true);
 		}
 	}
 	
-	private void extractAppIconsRenderState(GuiGraphicsExtractor context, DeltaTracker deltaTracker) {
+	private void renderAppIcons(GuiGraphics context, DeltaTracker deltaTracker) {
 		int padding = 4;
 		int iconSize = 16;
 		int xpos = 2;
@@ -68,7 +69,7 @@ public class WaylandHudRenderer {
 		ArrayList<HudAppIcon> icons = new ArrayList<HudAppIcon>();
 		for(WLCToplevel toplevel : toplevels) {
 			boolean focused = toplevel == wlc.bridge.getMostRecentFocus();
-			Optional<HudAppIcon> opt = icons.stream().filter((i) -> i.appId.equals(toplevel.appID)).findFirst();
+			Optional<HudAppIcon> opt = icons.stream().filter((i) -> Objects.equals(i.appId, toplevel.appID)).findFirst();
 			if(opt.isPresent()) {
 				HudAppIcon h = opt.get();
 				h.count++;
@@ -76,12 +77,12 @@ public class WaylandHudRenderer {
 			}
 			else {
 				String title = toplevel.title;
-				Identifier ident = Identifier.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "textures/item/window.png");
+				ResourceLocation ident = ResourceLocation.fromNamespaceAndPath(WaylandCraftCommon.MOD_ID, "textures/item/window.png");
 				
 				DesktopEntry entry = wlc.xdgManager.forAppId(toplevel.appID);
 				if(entry != null) {
 					if(title == null) title = entry.name;
-					ident = entry.getIcon();
+					if(entry.getIcon() != null) ident = entry.getIcon();
 				}
 				
 				if(title == null) title = toplevel.appID;
@@ -98,11 +99,11 @@ public class WaylandHudRenderer {
 		context.fillGradient(xpos - 2, context.guiHeight() - 8, xpos + width + 2, context.guiHeight(), ARGB.color(0, color), ARGB.color(0.3f, color));
 		
 		for(HudAppIcon icon : icons) {
-			context.blit(icon.identifier, xpos, ypos, xpos + iconSize, ypos + iconSize, 0.0f, 1.0f, 0.0f, 1.0f);
+			RenderUtils.blit(context, icon.identifier, xpos, ypos, xpos + iconSize, ypos + iconSize);
 			if(icon.count > 1) {
 				String count = "" + icon.count;
 				int w = font.width(count);
-				context.text(font, "" + icon.count, xpos + iconSize - w + padding + 1, context.guiHeight() - font.lineHeight, Color.white.getRGB(), false);
+				context.drawString(font, "" + icon.count, xpos + iconSize - w + padding + 1, context.guiHeight() - font.lineHeight, Color.white.getRGB(), false);
 			}
 			
 			if(icon.focused) {
@@ -117,11 +118,11 @@ public class WaylandHudRenderer {
 		public String appId;
 		@SuppressWarnings("unused")
 		public String title;
-		public Identifier identifier;
+		public ResourceLocation identifier;
 		public int count;
 		public boolean focused = false;
 		
-		public HudAppIcon(String appId, String title, Identifier identifier) {
+		public HudAppIcon(String appId, String title, ResourceLocation identifier) {
 			this.appId = appId;
 			this.title = title;
 			this.identifier = identifier;
@@ -129,7 +130,7 @@ public class WaylandHudRenderer {
 		}
 	}
 	
-	private void extractPinnedToplevelRenderState(GuiGraphicsExtractor context, DeltaTracker deltaTracker) {
+	private void renderPinnedToplevel(GuiGraphics context, DeltaTracker deltaTracker) {
 		int guiScale = (int) Minecraft.getInstance().getWindow().getGuiScale();
 		
 		if(wlc.pinnedToplevel != null && !wlc.pinnedToplevel.isAlive()) wlc.pinnedToplevel = null;
@@ -144,15 +145,15 @@ public class WaylandHudRenderer {
 			int w = buf.getWidth();
 			int h = buf.getHeight();
 			
-			Matrix3x2fStack stack = context.pose();
-			stack.pushMatrix();
-			stack.scale(1.0f / guiScale * 0.5f, 1.0f / guiScale * 0.5f);
+			PoseStack stack = context.pose();
+			stack.pushPose();
+			stack.scale(1.0f / guiScale * 0.5f, 1.0f / guiScale * 0.5f, 1.0f);
 			RenderUtils.renderFramebuffer2D(context, buf, x, y, w, h);
-			stack.popMatrix();
+			stack.popPose();
 		}
 	}
 	
-	private void extractDNDIconRenderState(GuiGraphicsExtractor context, DeltaTracker tracker) {
+	private void renderDNDIcon(GuiGraphics context, DeltaTracker tracker) {
 		int guiScale = (int) Minecraft.getInstance().getWindow().getGuiScale();
 		
 		if(wlc.dndIcon == null) return;
@@ -169,12 +170,12 @@ public class WaylandHudRenderer {
 		int w = buf.getWidth();
 		int h = buf.getHeight();
 		
-		Matrix3x2fStack stack = context.pose();
-		stack.pushMatrix();
-		stack.translate(context.guiWidth() / 2, context.guiHeight() / 2);
-		stack.scale(1.0f / guiScale, 1.0f / guiScale);
+		PoseStack stack = context.pose();
+		stack.pushPose();
+		stack.translate(context.guiWidth() / 2, context.guiHeight() / 2, 0);
+		stack.scale(1.0f / guiScale, 1.0f / guiScale, 1.0f);
 		RenderUtils.renderFramebuffer2D(context, buf, x, y, w, h);
-		stack.popMatrix();
+		stack.popPose();
 	}
 	
 }
